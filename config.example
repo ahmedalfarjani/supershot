@@ -1,0 +1,18 @@
+# SuperShot configuration
+# Copy to ~/.config/supershot/config and remove the '#' from what you want to change.
+
+# Where "Save" puts screenshots (default: your Pictures folder + /Screenshots).
+# screenshot_dir = ~/Pictures/Screenshots
+
+# Prefix for file names, e.g. "SuperShot 2026-12-23 at 11.22.06.png".
+# filename_prefix = SuperShot
+
+# Also copy / save every new capture automatically.
+# copy_after_capture = false
+# save_after_capture = false
+
+# Close Quick Access cards after this many seconds (0 = never).
+# auto_close_seconds = 0
+
+# Number of recent captures to keep.
+# history_limit = 100

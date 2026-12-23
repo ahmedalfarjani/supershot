@@ -1,0 +1,130 @@
+# SuperShot
+
+<img src="assets/supershot.png" width="96" alt="SuperShot icon">
+
+A CleanShot X–style screenshot workflow for **Omarchy** (Hyprland / Wayland), written in Rust.
+
+Take a screenshot. A small card appears in the corner. **Copy** it, **save** it, **annotate** it, **pin** it, or **drag it** straight into another app.
+
+[![SuperShot demo: take a screenshot, then use the card](docs/demo.gif)](docs/demo.mp4)
+
+*Click the preview to watch the full video.*
+
+## The workflow
+
+1. Press your shortcut. The screen freezes and you get a crosshair with a magnifier and a size label.
+2. Drag an area. Releasing the mouse takes the screenshot.
+3. A **Quick Access card** appears at the bottom left. Cards stack when you take more shots, and they are never part of the next screenshot.
+4. Use the card:
+   - Drag it into a browser, chat app or file manager (the card closes after a successful drop).
+   - Hover for **Copy**, **Save**, **Annotate**, **Pin** and **Close**. Double-click also annotates.
+   - While hovering: `Ctrl+C`, `Ctrl+S`, `Ctrl+E`, `Ctrl+P`, `Esc`.
+5. Closed a card by mistake? `supershot restore` brings it back.
+
+Nothing is copied or saved until you ask (see [Configuration](#configuration) to change that). Every capture is also kept in a history folder (`supershot history`).
+
+## Commands
+
+```bash
+supershot                  # drag an area (same as `supershot region`)
+supershot window           # click a window; Space switches between area and window
+supershot full             # the monitor under the cursor (--copy / --save to do it at once)
+supershot previous         # the same area as last time
+supershot region --delay 5 # self-timer (works with every capture command)
+supershot restore          # bring back the last closed card
+supershot history          # open the folder of recent captures
+supershot edit <image>     # annotate any image
+supershot pin <image>      # float an image on screen
+supershot doctor           # check tools, config and monitors
+```
+
+`Esc` or right-click cancels a selection.
+
+## Annotating
+
+| Key | Tool |
+| --- | --- |
+| `V` | Select, move and resize |
+| `P` `H` | Pen, Highlighter |
+| `A` `L` `R` `O` | Arrow, Line, Rectangle, Ellipse |
+| `T` `N` | Text, Numbered marker |
+| `B` | Censor (pixelate or blur) |
+| `S` | Spotlight |
+| `C` | Crop |
+| `G` | Background (cycles through gradients and off) |
+
+- Select a shape to move it, drag its grips to resize it, or pick a new colour or width for it.
+- Double-click text to edit it again.
+- `Enter` is **Done**: the card is updated with your changes.
+- `Ctrl+C` copy, `Ctrl+S` save, `Ctrl+P` pin, `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo, `Ctrl+W` close. Closing with unsaved changes asks you to close a second time.
+
+## Pins
+
+Drag a pin to move it. `Ctrl+C` copies, `Ctrl+S` saves, `Esc` or `Q` closes.
+
+## Install
+
+```bash
+git clone https://github.com/ahmedalfarjani/supershot.git
+cd supershot
+./install.sh              # build and install for your user
+./install.sh --uninstall  # remove it (config and screenshots stay)
+```
+
+It installs `~/.local/bin/supershot`, a launcher entry, the icons, and a default config if you have none.
+
+### Keybindings (Omarchy)
+
+SuperShot does not change your keybindings. Add these to `~/.config/hypr/bindings.lua`. Omarchy already uses `PRINT`, so unbind it first:
+
+```lua
+hl.unbind("PRINT")
+o.bind("PRINT", "SuperShot area", "supershot region")
+o.bind("SHIFT + PRINT", "SuperShot window", "supershot window")
+o.bind("CTRL + PRINT", "SuperShot full screen", "supershot full")
+o.bind("ALT + SHIFT + PRINT", "SuperShot previous area", "supershot previous")
+```
+
+If another binding already uses one of these, unbind it the same way or pick a different key.
+
+## Configuration
+
+`~/.config/supershot/config` (see [`config.example`](config.example)):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `screenshot_dir` | your Pictures folder + `/Screenshots` | Where **Save** puts files |
+| `filename_prefix` | `SuperShot` | `SuperShot 2026-12-23 at 11.22.06.png` |
+| `copy_after_capture` | `false` | Also copy every new capture |
+| `save_after_capture` | `false` | Also save every new capture |
+| `auto_close_seconds` | `0` | Close cards after this many seconds (0 = never) |
+| `history_limit` | `100` | Captures kept in `~/.local/state/supershot/history` |
+
+`SUPERSHOT_SCREENSHOT_DIR` overrides `screenshot_dir`.
+
+## Requirements
+
+Hyprland on Wayland, `gtk4`, `gtk4-layer-shell`, `grim`, `wl-clipboard`, `libnotify` (error messages), and `rust` to build.
+
+## How it works
+
+- Monitor and window positions come from `hyprctl`; pixels come from `grim`. Captures are cut pixel for pixel, so they stay sharp with fractional scaling.
+- One small background process owns all cards and pins. It exits when the last one closes.
+- No network access.
+
+## Development
+
+```bash
+cargo test
+cargo build --release
+```
+
+## Not included yet
+
+Scrolling capture, OCR, a settings window, a history browser, and video recording.
+
+## License
+
+SuperShot is free software under the [GNU General Public License v3.0](LICENSE).
+
+It was rebuilt in Rust from [macshot](https://github.com/sw33tLie/macshot) by sw33tLie, a macOS screenshot app under the same license. CleanShot X is the inspiration for the workflow; SuperShot is not affiliated with it.

@@ -1,0 +1,33 @@
+[Desktop Entry]
+Type=Application
+Name=SuperShot
+Comment=Take a screenshot, annotate it, then copy, save, pin or drag it
+Exec=supershot %f
+Icon=supershot
+Terminal=false
+Categories=Graphics;
+Keywords=screenshot;capture;annotate;region;grim;cleanShot;
+StartupNotify=false
+StartupWMClass=dev.supershot.Editor
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/bmp;
+Actions=Region;Window;Fullscreen;Previous;Restore;
+
+[Desktop Action Region]
+Name=Capture Region
+Exec=supershot region
+
+[Desktop Action Window]
+Name=Capture Window
+Exec=supershot window
+
+[Desktop Action Fullscreen]
+Name=Capture Full Screen
+Exec=supershot full
+
+[Desktop Action Previous]
+Name=Capture Previous Area
+Exec=supershot previous
+
+[Desktop Action Restore]
+Name=Restore Closed Screenshot
+Exec=supershot restore

@@ -1,0 +1,25 @@
+[package]
+name = "supershot"
+version = "0.1.0"
+license = "GPL-3.0-only"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+cairo-rs = "0.22"
+chrono = "0.4.46"
+gtk4 = { version = "0.11", default-features = false }
+gtk4-layer-shell = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "pnm"] }
+libc = "0.2"
+pango = "0.22"
+pangocairo = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 1
+panic = "abort"
