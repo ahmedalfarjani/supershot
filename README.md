@@ -62,7 +62,23 @@ supershot doctor           # check tools, config and monitors
 
 Drag a pin to move it. `Ctrl+C` copies, `Ctrl+S` saves, `Esc` or `Q` closes.
 
-## Install
+## Install as an Omarchy plugin
+
+```bash
+omarchy plugin add https://github.com/ahmedalfarjani/supershot.git --enable
+```
+
+A camera button appears in the top bar. The plugin is only the button, so the first time **right-click it and choose "Install or update the app"**. A terminal opens and builds SuperShot (this needs `rust`: `omarchy-pkg-add rust`).
+
+| On the camera | Does |
+| --- | --- |
+| Left click | Capture an area |
+| Middle click | Capture the full screen |
+| Right click | Menu: window, previous area, restore, history, install |
+
+To update: `omarchy plugin update ahmedalfarjani.supershot`, then choose "Install or update the app" again. To remove: `omarchy plugin remove ahmedalfarjani.supershot` (the app itself is removed with `./install.sh --uninstall`).
+
+## Install without the plugin
 
 ```bash
 git clone https://github.com/ahmedalfarjani/supershot.git

@@ -1,0 +1,11 @@
+{
+  "tooltip": "SuperShot: click for an area, right-click for more",
+  "area": "Capture area",
+  "window": "Capture window",
+  "full": "Capture full screen",
+  "previous": "Capture previous area",
+  "restore": "Restore closed screenshot",
+  "history": "Open history",
+  "install": "Install or update the app",
+  "missing": "The app is not installed yet. Right-click the camera and choose Install."
+}

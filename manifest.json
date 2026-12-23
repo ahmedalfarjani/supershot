@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "ahmedalfarjani.supershot",
+  "name": "SuperShot",
+  "version": "0.1.0",
+  "author": "ahmedalfarjani",
+  "description": "CleanShot X-style screenshots from the bar: capture, then copy, save, annotate, pin or drag",
+  "license": "GPL-3.0-only",
+  "repository": "https://github.com/ahmedalfarjani/supershot",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "SuperShot",
+    "description": "Take screenshots with SuperShot",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

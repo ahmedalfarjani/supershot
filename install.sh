@@ -37,7 +37,7 @@ if [[ "$NO_BUILD" -eq 0 ]]; then
     (cd "$HERE" && cargo build --release)
 fi
 
-BIN="$HERE/target/release/supershot"
+BIN="${CARGO_TARGET_DIR:-$HERE/target}/release/supershot"
 [[ -x "$BIN" ]] || { echo "error: $BIN not found; run without --no-build" >&2; exit 1; }
 
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_ROOT"
