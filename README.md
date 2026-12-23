@@ -76,7 +76,7 @@ A camera button appears in the top bar. The plugin is only the button, so the fi
 | Middle click | Capture the full screen |
 | Right click | Menu: window, previous area, restore, history, install |
 
-To update: `omarchy plugin update ahmedalfarjani.supershot`, then choose "Install or update the app" again. To remove: `omarchy plugin remove ahmedalfarjani.supershot` (the app itself is removed with `./install.sh --uninstall`).
+To update: `omarchy plugin update io.github.ahmedalfarjani.supershot`, then choose "Install or update the app" again. To remove: `omarchy plugin remove io.github.ahmedalfarjani.supershot` (the app itself is removed with `./install.sh --uninstall`).
 
 ## Install without the plugin
 

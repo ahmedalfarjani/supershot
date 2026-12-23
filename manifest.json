@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "ahmedalfarjani.supershot",
+  "id": "io.github.ahmedalfarjani.supershot",
   "name": "SuperShot",
   "version": "0.1.0",
   "author": "ahmedalfarjani",
@@ -12,7 +12,7 @@
   "barWidget": {
     "displayName": "SuperShot",
     "description": "Take screenshots with SuperShot",
-    "category": "Tools",
+    "category": "Utilities",
     "allowMultiple": false,
     "defaultSection": "right"
   }

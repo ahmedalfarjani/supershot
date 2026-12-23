@@ -7,7 +7,7 @@ import qs.Ui
 // middle click the whole screen, right click opens the menu.
 BarWidget {
   id: root
-  moduleName: "ahmedalfarjani.supershot"
+  moduleName: "io.github.ahmedalfarjani.supershot"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
