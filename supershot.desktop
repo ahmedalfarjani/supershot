@@ -5,6 +5,8 @@ Comment=Take a screenshot, annotate it, then copy, save, pin or drag it
 Exec=supershot %f
 Icon=supershot
 Terminal=false
+# Kept out of the app menu; still offered in "Open With" for images.
+NoDisplay=true
 Categories=Graphics;
 Keywords=screenshot;capture;annotate;region;grim;cleanShot;
 StartupNotify=false

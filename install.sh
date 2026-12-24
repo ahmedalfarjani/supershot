@@ -3,7 +3,7 @@
 #
 #   ./install.sh              build (release) and install
 #   ./install.sh --no-build   install the existing target/release/supershot
-#   ./install.sh --uninstall  remove the installed binary, icon and launcher entry
+#   ./install.sh --uninstall  remove the installed binary, icon and desktop file
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -97,5 +97,5 @@ To use the PRINT key, add to ~/.config/hypr/bindings.lua:
   hl.unbind("PRINT")
   o.bind("PRINT", "SuperShot area", "supershot region")
 
-SuperShot is in your app launcher too.
+SuperShot is not listed in the app menu. Images offer it under "Open With".
 EOF

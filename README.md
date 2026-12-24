@@ -90,7 +90,7 @@ cd supershot
 ./install.sh --uninstall  # remove it (config and screenshots stay)
 ```
 
-It installs `~/.local/bin/supershot`, a launcher entry, the icons, and a default config if you have none.
+It installs `~/.local/bin/supershot`, the icons, and a default config if you have none. SuperShot does not add itself to your app menu: use the bar button or your keybinding. It is still offered under *Open With* for images.
 
 ### Keybindings (Omarchy)
 
