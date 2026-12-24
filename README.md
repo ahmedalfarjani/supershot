@@ -1,10 +1,13 @@
-# SuperShot
+<p align="center">
+  <img src="docs/icon.png" width="200" alt="SuperShot icon">
+</p>
 
-<img src="assets/supershot.png" width="96" alt="SuperShot icon">
+<h1 align="center">SuperShot</h1>
 
-A CleanShot X–style screenshot workflow for **Omarchy** (Hyprland / Wayland), written in Rust.
-
-Take a screenshot. A small card appears in the corner. **Copy** it, **save** it, **annotate** it, **pin** it, or **drag it** straight into another app.
+<p align="center">
+  Take a screenshot. A small card appears in the corner.<br>
+  <b>Copy</b> it, <b>save</b> it, <b>annotate</b> it, <b>pin</b> it, or <b>drag it</b> straight into another app.
+</p>
 
 [![SuperShot demo: take a screenshot, then use the card](docs/demo.gif)](docs/demo.mp4)
 
@@ -143,4 +146,4 @@ Scrolling capture, OCR, a settings window, a history browser, and video recordin
 
 SuperShot is free software under the [GNU General Public License v3.0](LICENSE).
 
-It was rebuilt in Rust from [macshot](https://github.com/sw33tLie/macshot) by sw33tLie, a macOS screenshot app under the same license. CleanShot X is the inspiration for the workflow; SuperShot is not affiliated with it.
+It was rebuilt in Rust from [macshot](https://github.com/sw33tLie/macshot) by sw33tLie, a macOS screenshot app under the same license.

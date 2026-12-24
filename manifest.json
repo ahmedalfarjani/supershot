@@ -4,7 +4,7 @@
   "name": "SuperShot",
   "version": "0.1.0",
   "author": "ahmedalfarjani",
-  "description": "CleanShot X-style screenshots from the bar: capture, then copy, save, annotate, pin or drag",
+  "description": "Screenshots from the bar: capture, then copy, save, annotate, pin or drag",
   "license": "GPL-3.0-only",
   "repository": "https://github.com/ahmedalfarjani/supershot",
   "kinds": ["bar-widget"],
