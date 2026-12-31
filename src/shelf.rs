@@ -138,6 +138,8 @@ struct Card {
     window: gtk::Window,
     drawing: gtk::DrawingArea,
     hover: bool,
+    /// Held by the pointer: invisible and click-through, but its place is kept.
+    dragging: bool,
     hot: Option<Btn>,
     status: Option<&'static str>,
     timer: Option<glib::SourceId>,
@@ -229,10 +231,10 @@ fn find_card(shelf: &ShelfRef, id: u64) -> Option<Rc<RefCell<Card>>> {
     shelf.borrow().cards.iter().find(|c| c.borrow().id == id).cloned()
 }
 
-/// Newest card at the bottom-left, older ones stacked above it.
+/// Oldest card at the bottom-left, each newer one stacked above it.
 fn reflow(shelf: &ShelfRef) {
     let s = shelf.borrow();
-    let visible = s.cards.iter().rev().filter(|c| c.borrow().window.is_visible());
+    let visible = s.cards.iter().filter(|c| c.borrow().window.is_visible());
     for (i, card) in visible.enumerate() {
         let margin = 8 + i as i32 * (CARD_H + GAP) as i32;
         card.borrow().window.set_margin(Edge::Bottom, margin);
@@ -312,7 +314,11 @@ fn arm_auto_close(shelf: &ShelfRef, card: &Rc<RefCell<Card>>) {
     let (s, c) = (shelf.clone(), card.clone());
     let timer = glib::timeout_add_local_once(Duration::from_secs(secs as u64), move || {
         c.borrow_mut().timer = None;
-        if c.borrow().window.is_visible() {
+        let ready = {
+            let card = c.borrow();
+            card.window.is_visible() && !card.dragging
+        };
+        if ready {
             close_card(&s, id);
         } else {
             arm_auto_close(&s, &c);
@@ -383,6 +389,22 @@ fn done(shelf: &ShelfRef, card: &Rc<RefCell<Card>>, status: &'static str) {
     glib::timeout_add_local_once(Duration::from_millis(650), move || close_card(&shelf, id));
 }
 
+/// While a card is dragged it leaves the corner: nothing is painted and the
+/// pointer goes through, so whatever is behind can take the drop. The window
+/// stays mapped because it is the source of the drag.
+fn set_dragging(card: &Rc<RefCell<Card>>, dragging: bool) {
+    let mut c = card.borrow_mut();
+    c.dragging = dragging;
+    c.hover = false;
+    c.hot = None;
+    if let Some(surface) = c.window.surface() {
+        let size = cairo::RectangleInt::new(0, 0, c.window.width(), c.window.height());
+        let region = if dragging { cairo::Region::create() } else { cairo::Region::create_rectangle(&size) };
+        surface.set_input_region(Some(&region));
+    }
+    c.drawing.queue_draw();
+}
+
 fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<()> {
     let surface = thumbnail(&path)?;
     let monitors = hypr::monitors()?;
@@ -419,6 +441,7 @@ fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<(
         window: window.clone(),
         drawing: drawing.clone(),
         hover: false,
+        dragging: false,
         hot: None,
         status: None,
         timer: None,
@@ -426,8 +449,9 @@ fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<(
 
     let (c, hidden) = (card.clone(), shelf.borrow().hidden.clone());
     drawing.set_draw_func(move |_, cr, _, _| {
-        if !hidden.get() {
-            paint_card(cr, &c.borrow());
+        let card = c.borrow();
+        if !hidden.get() && !card.dragging {
+            paint_card(cr, &card);
         }
     });
 
@@ -506,14 +530,20 @@ fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<(
             gdk::ContentProvider::for_bytes("image/png", &glib::Bytes::from_owned(png)),
         ]))
     });
-    let f = failed.clone();
+    let c = card.clone();
+    drag.connect_drag_begin(move |_, _| set_dragging(&c, true));
+    let (c, f) = (card.clone(), failed.clone());
     drag.connect_drag_cancel(move |_, _, _| {
         f.set(true);
+        set_dragging(&c, false);
         false
     });
-    let s = shelf.clone();
+    let (s, c) = (shelf.clone(), card.clone());
     drag.connect_drag_end(move |_, _, _| {
-        if !failed.get() {
+        if failed.get() {
+            set_dragging(&c, false);
+            arm_auto_close(&s, &c);
+        } else {
             let s = s.clone();
             glib::idle_add_local_once(move || close_card(&s, id));
         }
