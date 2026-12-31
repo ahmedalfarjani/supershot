@@ -17,7 +17,7 @@
 
 1. Press your shortcut. The screen freezes and you get a crosshair with a magnifier and a size label.
 2. Drag an area. Releasing the mouse takes the screenshot.
-3. A **Quick Access card** appears at the bottom left. The first shot stays at the bottom and each new one stacks above it, and they are never part of the next screenshot.
+3. A **Quick Access card** appears at the bottom left. Each screen has its own stack: the first shot stays at the bottom and each new one goes above it, and they are never part of the next screenshot.
 4. Use the card:
    - Drag it into a browser, chat app or file manager. The card leaves the corner while you hold it, so you can drop onto what is behind it. It closes after a successful drop and returns to its place if nothing takes it.
    - Hover for **Copy**, **Save**, **Annotate**, **Pin** and **Close**. Double-click also annotates.

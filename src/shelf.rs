@@ -20,6 +20,7 @@ use gtk4::prelude::*;
 use gtk4::{cairo, gdk, gio};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -132,6 +133,8 @@ fn hit_button(p: (f64, f64)) -> Option<Btn> {
 
 struct Card {
     id: u64,
+    /// Name of the screen the card is on. Every screen has its own stack.
+    monitor: String,
     path: PathBuf,
     saved: Option<PathBuf>,
     surface: cairo::ImageSurface,
@@ -231,13 +234,26 @@ fn find_card(shelf: &ShelfRef, id: u64) -> Option<Rc<RefCell<Card>>> {
     shelf.borrow().cards.iter().find(|c| c.borrow().id == id).cloned()
 }
 
-/// Oldest card at the bottom-left, each newer one stacked above it.
+/// How far up each card sits, counted in cards already on the same screen.
+fn slots<'a>(monitors: impl Iterator<Item = &'a str>) -> Vec<usize> {
+    let mut used: HashMap<&str, usize> = HashMap::new();
+    monitors
+        .map(|m| {
+            let next = used.entry(m).or_default();
+            *next += 1;
+            *next - 1
+        })
+        .collect()
+}
+
+/// Oldest card at the bottom-left of its screen, each newer one stacked above it.
 fn reflow(shelf: &ShelfRef) {
     let s = shelf.borrow();
-    let visible = s.cards.iter().filter(|c| c.borrow().window.is_visible());
-    for (i, card) in visible.enumerate() {
+    let visible: Vec<_> = s.cards.iter().map(|c| c.borrow()).filter(|c| c.window.is_visible()).collect();
+    let places = slots(visible.iter().map(|c| c.monitor.as_str()));
+    for (card, i) in visible.iter().zip(places) {
         let margin = 8 + i as i32 * (CARD_H + GAP) as i32;
-        card.borrow().window.set_margin(Edge::Bottom, margin);
+        card.window.set_margin(Edge::Bottom, margin);
     }
 }
 
@@ -435,6 +451,7 @@ fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<(
 
     let card = Rc::new(RefCell::new(Card {
         id,
+        monitor: mon.name.clone(),
         path,
         saved,
         surface,
@@ -572,7 +589,8 @@ fn add_card(shelf: &ShelfRef, path: PathBuf, saved: Option<PathBuf>) -> Result<(
         let mut s = shelf.borrow_mut();
         s.cards.push(card.clone());
         let fits = (((mon.logical_height() - 40.0) / (CARD_H + GAP)) as usize).max(1);
-        (s.cards.len() > fits).then(|| s.cards[0].borrow().id)
+        let here: Vec<u64> = s.cards.iter().map(|c| c.borrow()).filter(|c| c.monitor == mon.name).map(|c| c.id).collect();
+        (here.len() > fits).then(|| here[0])
     };
     if let Some(old) = overflow {
         close_card(shelf, old);
@@ -741,6 +759,12 @@ pub fn run_server() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_screen_stacks_from_its_own_bottom() {
+        let screens = ["a", "a", "b", "a", "b"];
+        assert_eq!(slots(screens.into_iter()), [0, 1, 0, 2, 1]);
+    }
 
     #[test]
     fn card_buttons_are_inside_and_do_not_overlap() {
