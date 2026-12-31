@@ -36,7 +36,7 @@ const MAX_ENLARGE: f64 = 3.0;
 const MAX_ZOOM: f64 = 8.0;
 const ZOOM_STEP: f64 = 1.25;
 /// Narrow enough for small screens, wide enough for the corner buttons.
-const MIN_W: f64 = 1000.0;
+const MIN_W: f64 = 1160.0;
 const MIN_H: f64 = 520.0;
 
 /// The buttons in the bottom-right corner.
@@ -45,15 +45,55 @@ enum Corner {
     ZoomOut,
     Fit,
     ZoomIn,
+    SelectText,
     CopyText,
 }
 
-const CORNER_WIDTHS: [(Corner, f64); 4] =
-    [(Corner::ZoomOut, 32.0), (Corner::Fit, 58.0), (Corner::ZoomIn, 32.0), (Corner::CopyText, 104.0)];
-const CORNER_W: f64 = 32.0 + 58.0 + 32.0 + 104.0 + 8.0;
+const CORNER_WIDTHS: [(Corner, f64); 5] = [
+    (Corner::ZoomOut, 32.0),
+    (Corner::Fit, 58.0),
+    (Corner::ZoomIn, 32.0),
+    (Corner::SelectText, 104.0),
+    (Corner::CopyText, 96.0),
+];
+const CORNER_W: f64 = 32.0 + 58.0 + 32.0 + 104.0 + 96.0 + 8.0;
+
+fn corner_hint(button: Corner) -> &'static str {
+    match button {
+        Corner::ZoomOut => "Zoom out  (Ctrl −, or Ctrl + wheel down)",
+        Corner::Fit => "Fit the picture  (Ctrl 0)",
+        Corner::ZoomIn => "Zoom in  (Ctrl +, or Ctrl + wheel up)",
+        Corner::SelectText => "Drag over words to copy them",
+        Corner::CopyText => "Copy all the text",
+    }
+}
+
+/// The words found in the picture while text is being selected.
+struct Words {
+    /// Word boxes in canvas coordinates, with the word itself.
+    items: Vec<(Rect, ocr::Word)>,
+    picked: Vec<bool>,
+    /// Where the current drag started, in canvas coordinates.
+    from: Option<(f64, f64)>,
+}
+
+impl Words {
+    /// Pick every word the box between the two points touches.
+    fn pick(&mut self, a: (f64, f64), b: (f64, f64)) {
+        let (x1, x2) = (a.0.min(b.0), a.0.max(b.0));
+        let (y1, y2) = (a.1.min(b.1), a.1.max(b.1));
+        for ((r, _), picked) in self.items.iter().zip(&mut self.picked) {
+            *picked = r.x <= x2 && r.x2() >= x1 && r.y <= y2 && r.y2() >= y1;
+        }
+    }
+
+    fn text(&self) -> String {
+        ocr::join(self.items.iter().zip(&self.picked).filter(|(_, p)| **p).map(|((_, w), _)| w))
+    }
+}
 
 /// On the toolbar's row when there is room beside it, else one row up.
-fn corner_rects(w: f64, h: f64) -> [(Corner, Rect); 4] {
+fn corner_rects(w: f64, h: f64) -> [(Corner, Rect); 5] {
     let bar_y = h - 12.0 - ui::BAR_H;
     let beside = w >= ui::main_width() + 2.0 * (CORNER_W + 20.0);
     let cy = if beside { bar_y + ui::BAR_H / 2.0 } else { bar_y - ui::TB_GAP - ui::OPT_H / 2.0 };
@@ -169,6 +209,7 @@ struct Editor {
     hover_corner: Option<Corner>,
     /// Text is being read in the background.
     reading: bool,
+    words: Option<Words>,
 }
 
 impl Editor {
@@ -227,8 +268,8 @@ impl Editor {
                 (self.zoom, self.pan) = (1.0, (0.0, 0.0));
                 self.redraw();
             }
-            // Started by `copy_text`, which needs the shared editor.
-            Corner::CopyText => {}
+            // Started by `read_text`, which needs the shared editor.
+            Corner::SelectText | Corner::CopyText => {}
         }
     }
 
@@ -317,6 +358,9 @@ impl Editor {
         }
         if self.hover_opt.is_some() {
             return "pointer";
+        }
+        if self.words.is_some() {
+            return if self.view().contains(p) { "text" } else { "default" };
         }
         if let Some((_, grip)) = self.grip_at(p) {
             return match grip {
@@ -467,6 +511,21 @@ impl Editor {
         self.scene.export_png()
     }
 
+    fn copy_picked(&mut self) {
+        let Some(text) = self.words.as_ref().map(Words::text).filter(|t| !t.is_empty()) else { return };
+        let message = match clipboard::copy_text(&text) {
+            Ok(()) => format!("Copied  ({} words)", text.split_whitespace().count()),
+            Err(e) => format!("{e:#}"),
+        };
+        self.set_toast(message);
+    }
+
+    fn leave_text(&mut self) {
+        if self.words.take().is_some() {
+            self.redraw();
+        }
+    }
+
     fn copy(&mut self) -> Result<&'static str> {
         clipboard::copy_png(&self.png()?)?;
         self.clean = self.scene.revision;
@@ -580,6 +639,20 @@ fn paint(cr: &cairo::Context, w: f64, h: f64, st: &Editor) {
         }
     }
 
+    if let Some(words) = &st.words {
+        cr.save();
+        cr.rectangle(v.x, v.y, v.w, v.h);
+        cr.clip();
+        for ((r, _), picked) in words.items.iter().zip(&words.picked) {
+            let (x, y) = v.to_window((r.x, r.y));
+            let box_ = Rect::new(x - 2.0, y - 2.0, r.w * v.scale + 4.0, r.h * v.scale + 4.0);
+            let alpha = if *picked { 0.45 } else { 0.14 };
+            ui::fill_rounded(cr, &box_, 3.0, ui::ACCENT, alpha);
+            ui::stroke_rounded(cr, &box_, 3.0, ui::ACCENT, if *picked { 0.95 } else { 0.5 }, 1.0);
+        }
+        cr.restore();
+    }
+
     st.toolbar_for(w, h).paint(cr, &st.scene, None, st.hover_bar, st.hover_opt);
     paint_corner(cr, w, h, v.scale, st);
 
@@ -606,13 +679,69 @@ fn paint_corner(cr: &cairo::Context, w: f64, h: f64, scale: f64, st: &Editor) {
             Corner::ZoomOut => "−".to_string(),
             Corner::ZoomIn => "+".to_string(),
             Corner::Fit => format!("{:.0}%", scale * 100.0),
-            Corner::CopyText if st.reading => "Reading…".to_string(),
+            Corner::SelectText | Corner::CopyText if st.reading => "Reading…".to_string(),
+            Corner::SelectText if st.words.is_some() => "Stop select".to_string(),
+            Corner::SelectText => "Select text".to_string(),
             Corner::CopyText => "Copy text".to_string(),
         };
         let size = if matches!(button, Corner::ZoomOut | Corner::ZoomIn) { 17.0 } else { 13.0 };
         let (cx, cy) = r.center();
         text::draw_centered(cr, &label, cx, cy, size, ui::ICON, true, text::FONT_SANS);
     }
+    if let Some(button) = st.hover_corner {
+        let hint = corner_hint(button);
+        let (tw, _) = text::measure(hint, 12.0, true, text::FONT_SANS);
+        let x = (w - tw - 40.0).max(6.0);
+        ui::draw_badge(cr, hint, x, panel.y - 34.0, 12.0, ui::ICON, annot::Color::rgb(30, 32, 38), 1.0, true);
+    }
+}
+
+/// Show the words in the picture so some of them can be chosen.
+fn select_text(st: &Rc<RefCell<Editor>>) {
+    let (png, revision) = {
+        let mut s = st.borrow_mut();
+        if s.words.is_some() {
+            return s.leave_text();
+        }
+        if s.reading {
+            return;
+        }
+        s.set_tool(Tool::Pointer);
+        s.selected = None;
+        match s.png() {
+            Ok(png) => {
+                s.reading = true;
+                s.redraw();
+                (png, s.scene.revision)
+            }
+            Err(e) => return s.set_toast(format!("{e:#}")),
+        }
+    };
+    let job = gio::spawn_blocking(move || ocr::read_words(&png));
+    let st = st.clone();
+    glib::spawn_future_local(async move {
+        let result = job.await;
+        let mut s = st.borrow_mut();
+        s.reading = false;
+        s.redraw();
+        match result {
+            Ok(Ok(found)) if found.is_empty() => s.set_toast("No text found"),
+            Ok(Ok(found)) if revision == s.scene.revision => {
+                // The exported picture is the framed area, pixel for pixel.
+                let frame = s.scene.frame().1;
+                let items: Vec<_> = found
+                    .into_iter()
+                    .map(|w| (Rect::new(frame.x + w.x, frame.y + w.y, w.w, w.h), w))
+                    .collect();
+                let picked = vec![false; items.len()];
+                s.words = Some(Words { items, picked, from: None });
+                s.set_toast("Drag over words to copy them");
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => s.set_toast(format!("{e:#}")),
+            Err(_) => s.set_toast("Could not read the text"),
+        }
+    });
 }
 
 /// Read the text of the finished picture (hidden areas stay hidden) and put it
@@ -671,6 +800,13 @@ fn request_close(st: &Rc<RefCell<Editor>>) {
 
 fn trigger_action(st: &Rc<RefCell<Editor>>, action: Action) {
     let mut s = st.borrow_mut();
+    if action == Action::Copy && s.words.as_ref().is_some_and(|w| w.picked.contains(&true)) {
+        return s.copy_picked();
+    }
+    // Anything that edits or leaves the picture ends the text selection.
+    if !matches!(action, Action::Copy | Action::Save | Action::Pin | Action::Drag) {
+        s.leave_text();
+    }
     let outcome: Result<Option<String>> = match action {
         Action::Tool(t) => {
             s.set_tool(t);
@@ -726,6 +862,7 @@ fn on_press(st: &Rc<RefCell<Editor>>, n_press: i32, x: f64, y: f64) {
     };
     match corner {
         Some(Corner::CopyText) => return copy_text(st),
+        Some(Corner::SelectText) => return select_text(st),
         Some(button) => return st.borrow_mut().corner(button),
         None => {}
     }
@@ -765,6 +902,16 @@ fn on_press(st: &Rc<RefCell<Editor>>, n_press: i32, x: f64, y: f64) {
         return;
     }
     let c = s.clamp_canvas(v.to_canvas(p));
+    if s.words.is_some() {
+        // Words may sit on the background frame, outside the screenshot.
+        let at = v.to_canvas(p);
+        if let Some(words) = &mut s.words {
+            words.from = Some(at);
+            words.pick(at, at);
+        }
+        s.redraw();
+        return;
+    }
     let hit = s.scene.hit_test(c);
     let tool = s.scene.tool;
     let is_text = |i: usize| matches!(s.scene.annotations[i].kind, AnnotationKind::Text { .. });
@@ -807,6 +954,14 @@ fn on_motion(st: &Rc<RefCell<Editor>>, x: f64, y: f64) {
     let p = (x, y);
     let c = s.clamp_canvas(s.view().to_canvas(p));
     s.pointer = p;
+    let at = s.view().to_canvas(p);
+    if let Some(words) = &mut s.words
+        && let Some(from) = words.from
+    {
+        words.pick(from, at);
+        s.redraw();
+        return;
+    }
     match s.drag {
         EditDrag::None => {
             let (w, h) = s.size();
@@ -873,6 +1028,13 @@ fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
 
 fn on_release(st: &Rc<RefCell<Editor>>) {
     let mut s = st.borrow_mut();
+    if let Some(words) = &mut s.words
+        && words.from.take().is_some()
+    {
+        s.copy_picked();
+        s.redraw();
+        return;
+    }
     let drag = std::mem::replace(&mut s.drag, EditDrag::None);
     if let EditDrag::Draw { .. } = drag {
         if let Some(r) = s.crop_preview.take() {
@@ -909,6 +1071,21 @@ fn on_key(st: &Rc<RefCell<Editor>>, keyval: gdk::Key, code: u32, mods: gdk::Modi
         };
         if let Some(button) = zoom {
             s.corner(button);
+            return Propagation::Stop;
+        }
+    }
+
+    if s.words.is_some() {
+        if keyval == gdk::Key::Escape {
+            s.leave_text();
+            return Propagation::Stop;
+        }
+        if ctrl && ch == Some('a') {
+            if let Some(words) = &mut s.words {
+                words.picked.fill(true);
+            }
+            s.copy_picked();
+            s.redraw();
             return Propagation::Stop;
         }
     }
@@ -1026,7 +1203,7 @@ fn build_window(app: &gtk::Application, st: Rc<RefCell<Editor>>) -> gtk::Window 
     click.connect_unpaired_release(move |_, _, _, _, _| on_release(&s));
     let s = st.clone();
     click.connect_end(move |_, _| {
-        if s.try_borrow().is_ok_and(|e| e.drag != EditDrag::None) {
+        if s.try_borrow().is_ok_and(|e| e.drag != EditDrag::None || e.words.as_ref().is_some_and(|w| w.from.is_some())) {
             on_release(&s);
         }
     });
@@ -1150,6 +1327,7 @@ pub fn run_editor(path: PathBuf, from_card: bool) -> Result<()> {
         pointer: (0.0, 0.0),
         hover_corner: None,
         reading: false,
+        words: None,
     }));
 
     let app = gtk::Application::new(Some("dev.supershot.Editor"), gio::ApplicationFlags::NON_UNIQUE);
@@ -1182,9 +1360,9 @@ mod tests {
 
     #[test]
     fn corner_buttons_stay_clear_of_the_toolbar() {
-        for w in [1000.0, 1400.0, 1766.0] {
+        for (w, tool) in [MIN_W, 1400.0, 1766.0].into_iter().flat_map(|w| Tool::ALL.iter().map(move |t| (w, *t))) {
             let h = 700.0;
-            let bar = Toolbar::layout(w / 2.0, h - 12.0 - ui::BAR_H, (w, h), Tool::Rect);
+            let bar = Toolbar::layout(w / 2.0, h - 12.0 - ui::BAR_H, (w, h), tool);
             for (_, r) in corner_rects(w, h) {
                 assert!(r.x >= 0.0 && r.x2() <= w);
                 for p in [(r.x, r.y), (r.x2(), r.y), (r.x, r.y2()), (r.x2(), r.y2())] {
