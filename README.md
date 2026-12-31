@@ -59,6 +59,8 @@ supershot doctor           # check tools, config and monitors
 - Select a shape to move it, drag its grips to resize it, or pick a new colour or width for it.
 - Double-click text to edit it again.
 - `Enter` is **Done**: the card is updated with your changes.
+- The editor floats over your other windows and fits the picture; small captures are enlarged.
+- Bottom right: zoom with `−` `+` (or `Ctrl` + wheel, `Ctrl+0` to fit), and **Copy text** to copy the words in the picture, English and Arabic. It runs on your computer and needs `tesseract tesseract-data-eng tesseract-data-ara`.
 - `Ctrl+C` copy, `Ctrl+S` save, `Ctrl+P` pin, `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo, `Ctrl+W` close. Closing with unsaved changes asks you to close a second time.
 
 ## Pins

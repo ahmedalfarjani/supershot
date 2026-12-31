@@ -10,6 +10,8 @@ use crate::annot::{
 };
 use crate::clipboard;
 use crate::config::Config;
+use crate::hypr;
+use crate::ocr;
 use crate::shelf;
 use crate::text;
 use crate::ui::{self, Action, BarItem, OptAction, Toolbar};
@@ -27,6 +29,64 @@ use std::time::{Duration, Instant};
 const TOP_PAD: f64 = 18.0;
 const SIDE_PAD: f64 = 24.0;
 const TOAST_MS: u64 = 2600;
+/// Room under the picture for the toolbar and its options row.
+const BOTTOM_PAD: f64 = ui::BAR_H + 16.0 + 12.0 + ui::OPT_H + 8.0 + 14.0;
+/// Small captures are enlarged up to this much so they are easy to draw on.
+const MAX_ENLARGE: f64 = 3.0;
+const MAX_ZOOM: f64 = 8.0;
+const ZOOM_STEP: f64 = 1.25;
+/// Narrow enough for small screens, wide enough for the corner buttons.
+const MIN_W: f64 = 1000.0;
+const MIN_H: f64 = 520.0;
+
+/// The buttons in the bottom-right corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Corner {
+    ZoomOut,
+    Fit,
+    ZoomIn,
+    CopyText,
+}
+
+const CORNER_WIDTHS: [(Corner, f64); 4] =
+    [(Corner::ZoomOut, 32.0), (Corner::Fit, 58.0), (Corner::ZoomIn, 32.0), (Corner::CopyText, 104.0)];
+const CORNER_W: f64 = 32.0 + 58.0 + 32.0 + 104.0 + 8.0;
+
+/// On the toolbar's row when there is room beside it, else one row up.
+fn corner_rects(w: f64, h: f64) -> [(Corner, Rect); 4] {
+    let bar_y = h - 12.0 - ui::BAR_H;
+    let beside = w >= ui::main_width() + 2.0 * (CORNER_W + 20.0);
+    let cy = if beside { bar_y + ui::BAR_H / 2.0 } else { bar_y - ui::TB_GAP - ui::OPT_H / 2.0 };
+    let mut x = w - 12.0 - CORNER_W + 4.0;
+    CORNER_WIDTHS.map(|(button, width)| {
+        let r = Rect::new(x, cy - 14.0, width, 28.0);
+        x += width;
+        (button, r)
+    })
+}
+
+fn hit_corner(w: f64, h: f64, p: (f64, f64)) -> Option<Corner> {
+    corner_rects(w, h).into_iter().find(|(_, r)| r.contains(p)).map(|(c, _)| c)
+}
+
+/// The scale at zoom 100% of the fitted picture.
+fn fit_scale(w: f64, h: f64, area: Rect) -> f64 {
+    let avail_w = (w - 2.0 * SIDE_PAD).max(20.0);
+    let avail_h = (h - TOP_PAD - BOTTOM_PAD).max(20.0);
+    (avail_w / area.w.max(1.0)).min(avail_h / area.h.max(1.0)).clamp(0.001, MAX_ENLARGE)
+}
+
+/// Size of a new editor window for a picture, on a screen of the given size.
+fn window_size(image: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
+    let (max_w, max_h) = (screen.0 * 0.92, screen.1 * 0.88);
+    let chrome = (2.0 * SIDE_PAD, TOP_PAD + BOTTOM_PAD);
+    let enlarge = if image.0 <= 700.0 && image.1 <= 450.0 { MAX_ENLARGE } else { 1.0 };
+    let scale = ((max_w - chrome.0) / image.0).min((max_h - chrome.1) / image.1).min(enlarge);
+    (
+        (image.0 * scale + chrome.0).clamp(MIN_W.min(max_w), max_w).round(),
+        (image.1 * scale + chrome.1).clamp(MIN_H.min(max_h), max_h).round(),
+    )
+}
 
 /// How canvas coordinates map to the window.
 #[derive(Clone, Copy, Debug)]
@@ -54,18 +114,19 @@ impl View {
     }
 }
 
-/// Fit the canvas region `area` into a `w`x`h` window above the toolbar.
-fn view_for(w: f64, h: f64, area: Rect) -> View {
-    let bottom = ui::BAR_H + 16.0 + 12.0 + ui::OPT_H + 8.0 + 14.0;
+/// Show the canvas region `area` in a `w`x`h` window above the toolbar,
+/// `zoom` times its fitted size and moved by `pan`.
+fn view_for(w: f64, h: f64, area: Rect, zoom: f64, pan: (f64, f64)) -> View {
     let avail_w = (w - 2.0 * SIDE_PAD).max(20.0);
-    let avail_h = (h - TOP_PAD - bottom).max(20.0);
-    let (aw, ah) = (area.w.max(1.0), area.h.max(1.0));
-    // Never enlarge: small captures would look soft.
-    let scale = (avail_w / aw).min(avail_h / ah).clamp(0.001, 1.0);
-    let (cw, ch) = (aw * scale, ah * scale);
-    let x = ((w - cw) / 2.0).round();
-    let y = (TOP_PAD + (avail_h - ch) / 2.0).round();
-    View { ox: x - area.x * scale, oy: y - area.y * scale, scale, x, y, w: cw, h: ch }
+    let avail_h = (h - TOP_PAD - BOTTOM_PAD).max(20.0);
+    let scale = fit_scale(w, h, area) * zoom;
+    let (cw, ch) = (area.w.max(1.0) * scale, area.h.max(1.0) * scale);
+    let (slack_x, slack_y) = (((cw - avail_w) / 2.0).max(0.0), ((ch - avail_h) / 2.0).max(0.0));
+    let left = ((w - cw) / 2.0 + pan.0.clamp(-slack_x, slack_x)).round();
+    let top = (TOP_PAD + (avail_h - ch) / 2.0 + pan.1.clamp(-slack_y, slack_y)).round();
+    let (x, y) = (left.max(SIDE_PAD), top.max(TOP_PAD));
+    let (right, bottom) = ((left + cw).min(SIDE_PAD + avail_w), (top + ch).min(TOP_PAD + avail_h));
+    View { ox: left - area.x * scale, oy: top - area.y * scale, scale, x, y, w: right - x, h: bottom - y }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,6 +163,12 @@ struct Editor {
     /// A text annotation taken out of the scene while it is being retyped.
     editing: Option<(usize, Annotation)>,
     toast: Option<(String, Instant)>,
+    zoom: f64,
+    pan: (f64, f64),
+    pointer: (f64, f64),
+    hover_corner: Option<Corner>,
+    /// Text is being read in the background.
+    reading: bool,
 }
 
 impl Editor {
@@ -123,7 +190,46 @@ impl Editor {
 
     fn view(&self) -> View {
         let (w, h) = self.size();
-        view_for(w, h, self.visible())
+        view_for(w, h, self.visible(), self.zoom, self.pan)
+    }
+
+    /// Zoom by `factor`, keeping the picture under `at` in place.
+    fn zoom_by(&mut self, factor: f64, at: (f64, f64)) {
+        self.commit_entry();
+        let (w, h) = self.size();
+        let area = self.visible();
+        let fit = fit_scale(w, h, area);
+        let anchor = self.view().to_canvas(at);
+        self.zoom = (self.zoom * factor).clamp((0.1 / fit).min(1.0), (MAX_ZOOM / fit).max(1.0));
+        let centred = view_for(w, h, area, self.zoom, (0.0, 0.0)).to_window(anchor);
+        self.pan_to((at.0 - centred.0, at.1 - centred.1));
+    }
+
+    /// Move the picture, no further than its edges.
+    fn pan_to(&mut self, pan: (f64, f64)) {
+        let (w, h) = self.size();
+        let area = self.visible();
+        let scale = fit_scale(w, h, area) * self.zoom;
+        let slack_x = ((area.w * scale - (w - 2.0 * SIDE_PAD)) / 2.0).max(0.0);
+        let slack_y = ((area.h * scale - (h - TOP_PAD - BOTTOM_PAD)) / 2.0).max(0.0);
+        self.pan = (pan.0.clamp(-slack_x, slack_x), pan.1.clamp(-slack_y, slack_y));
+        self.redraw();
+    }
+
+    fn corner(&mut self, button: Corner) {
+        let (w, h) = self.size();
+        let middle = (w / 2.0, TOP_PAD + (h - TOP_PAD - BOTTOM_PAD) / 2.0);
+        match button {
+            Corner::ZoomOut => self.zoom_by(1.0 / ZOOM_STEP, middle),
+            Corner::ZoomIn => self.zoom_by(ZOOM_STEP, middle),
+            Corner::Fit => {
+                self.commit_entry();
+                (self.zoom, self.pan) = (1.0, (0.0, 0.0));
+                self.redraw();
+            }
+            // Started by `copy_text`, which needs the shared editor.
+            Corner::CopyText => {}
+        }
     }
 
     fn toolbar_for(&self, w: f64, h: f64) -> Toolbar {
@@ -197,6 +303,9 @@ impl Editor {
     }
 
     fn desired_cursor(&self, p: (f64, f64)) -> &'static str {
+        if self.hover_corner.is_some() {
+            return "pointer";
+        }
         if let Some(BarItem::Action(a)) = self.hover_bar {
             let disabled = match a {
                 Action::Undo => !self.scene.can_undo(),
@@ -425,7 +534,7 @@ fn paint(cr: &cairo::Context, w: f64, h: f64, st: &Editor) {
     cr.set_source_rgb(0.070, 0.075, 0.086);
     cr.paint();
 
-    let v = view_for(w, h, st.visible());
+    let v = view_for(w, h, st.visible(), st.zoom, st.pan);
 
     cr.save();
     cr.rectangle(v.x, v.y, v.w, v.h);
@@ -472,6 +581,7 @@ fn paint(cr: &cairo::Context, w: f64, h: f64, st: &Editor) {
     }
 
     st.toolbar_for(w, h).paint(cr, &st.scene, None, st.hover_bar, st.hover_opt);
+    paint_corner(cr, w, h, v.scale, st);
 
     if let Some((msg, at)) = &st.toast
         && at.elapsed() < Duration::from_millis(TOAST_MS)
@@ -480,6 +590,65 @@ fn paint(cr: &cairo::Context, w: f64, h: f64, st: &Editor) {
         let bx = ((w - tw - 28.0) / 2.0).max(6.0);
         ui::draw_badge(cr, msg, bx, 18.0, 13.0, ui::ACCENT_DARK, ui::ACCENT, 1.0, true);
     }
+}
+
+fn paint_corner(cr: &cairo::Context, w: f64, h: f64, scale: f64, st: &Editor) {
+    let rects = corner_rects(w, h);
+    let first = rects[0].1;
+    let panel = Rect::new(first.x - 4.0, first.y - 3.0, CORNER_W, first.h + 6.0);
+    ui::fill_rounded(cr, &panel, ui::TB_RADIUS, annot::Color::rgb(30, 32, 38), 0.98);
+    ui::stroke_rounded(cr, &panel, ui::TB_RADIUS, annot::Color::rgb(255, 255, 255), 0.12, 1.0);
+    for (button, r) in rects {
+        if st.hover_corner == Some(button) {
+            ui::fill_rounded(cr, &r, 8.0, annot::Color::rgb(255, 255, 255), 0.12);
+        }
+        let label = match button {
+            Corner::ZoomOut => "−".to_string(),
+            Corner::ZoomIn => "+".to_string(),
+            Corner::Fit => format!("{:.0}%", scale * 100.0),
+            Corner::CopyText if st.reading => "Reading…".to_string(),
+            Corner::CopyText => "Copy text".to_string(),
+        };
+        let size = if matches!(button, Corner::ZoomOut | Corner::ZoomIn) { 17.0 } else { 13.0 };
+        let (cx, cy) = r.center();
+        text::draw_centered(cr, &label, cx, cy, size, ui::ICON, true, text::FONT_SANS);
+    }
+}
+
+/// Read the text of the finished picture (hidden areas stay hidden) and put it
+/// on the clipboard. Reading runs off the GTK thread.
+fn copy_text(st: &Rc<RefCell<Editor>>) {
+    let png = {
+        let mut s = st.borrow_mut();
+        if s.reading {
+            return;
+        }
+        match s.png() {
+            Ok(png) => {
+                s.reading = true;
+                s.redraw();
+                png
+            }
+            Err(e) => return s.set_toast(format!("{e:#}")),
+        }
+    };
+    let job = gio::spawn_blocking(move || ocr::read_text(&png));
+    let st = st.clone();
+    glib::spawn_future_local(async move {
+        let result = job.await;
+        let mut s = st.borrow_mut();
+        s.reading = false;
+        let message = match result {
+            Ok(Ok(found)) if found.is_empty() => "No text found".to_string(),
+            Ok(Ok(found)) => match clipboard::copy_text(&found) {
+                Ok(()) => format!("Text copied  ({} words)", found.split_whitespace().count()),
+                Err(e) => format!("{e:#}"),
+            },
+            Ok(Err(e)) => format!("{e:#}"),
+            Err(_) => "Could not read the text".to_string(),
+        };
+        s.set_toast(message);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -551,6 +720,15 @@ fn trigger_action(st: &Rc<RefCell<Editor>>, action: Action) {
 
 fn on_press(st: &Rc<RefCell<Editor>>, n_press: i32, x: f64, y: f64) {
     let p = (x, y);
+    let corner = {
+        let (w, h) = st.borrow().size();
+        hit_corner(w, h, p)
+    };
+    match corner {
+        Some(Corner::CopyText) => return copy_text(st),
+        Some(button) => return st.borrow_mut().corner(button),
+        None => {}
+    }
     let action = {
         let mut s = st.borrow_mut();
         let tb = s.toolbar();
@@ -628,8 +806,15 @@ fn on_motion(st: &Rc<RefCell<Editor>>, x: f64, y: f64) {
     let mut s = st.borrow_mut();
     let p = (x, y);
     let c = s.clamp_canvas(s.view().to_canvas(p));
+    s.pointer = p;
     match s.drag {
         EditDrag::None => {
+            let (w, h) = s.size();
+            let corner = hit_corner(w, h, p);
+            if s.hover_corner != corner {
+                s.hover_corner = corner;
+                s.redraw();
+            }
             let tb = s.toolbar();
             let (hover_bar, hover_opt) = (tb.hit_bar_item(p), tb.hit_opt(p));
             if s.hover_bar != hover_bar || s.hover_opt != hover_opt {
@@ -715,6 +900,19 @@ fn on_key(st: &Rc<RefCell<Editor>>, keyval: gdk::Key, code: u32, mods: gdk::Modi
     let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
     let ch = crate::keys::latin_char(keyval, code);
 
+    if ctrl {
+        let zoom = match keyval {
+            gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => Some(Corner::ZoomIn),
+            gdk::Key::minus | gdk::Key::KP_Subtract => Some(Corner::ZoomOut),
+            gdk::Key::_0 | gdk::Key::KP_0 => Some(Corner::Fit),
+            _ => None,
+        };
+        if let Some(button) = zoom {
+            s.corner(button);
+            return Propagation::Stop;
+        }
+    }
+
     let action = if ctrl {
         match ch {
             Some('z') if shift => Action::Redo,
@@ -760,13 +958,24 @@ fn on_key(st: &Rc<RefCell<Editor>>, keyval: gdk::Key, code: u32, mods: gdk::Modi
 // ---------------------------------------------------------------------------
 
 fn build_window(app: &gtk::Application, st: Rc<RefCell<Editor>>) -> gtk::Window {
+    let image = {
+        let s = st.borrow();
+        (s.scene.disp_w, s.scene.disp_h)
+    };
+    let screen = hypr::monitors().ok().map(|m| {
+        let at = hypr::monitor_at(&m, hypr::cursor_pos());
+        (m[at].logical_width(), m[at].logical_height())
+    });
+    let screen = screen.unwrap_or((1366.0, 768.0));
+    let (win_w, win_h) = window_size(image, screen);
+    hypr::float_editor();
     let window = gtk::Window::builder()
         .application(app)
-        .default_width(1180)
-        .default_height(760)
+        .default_width(win_w as i32)
+        .default_height(win_h as i32)
         .build();
     window.add_css_class("ss-editor");
-    window.set_size_request(760, 460);
+    window.set_size_request(MIN_W.min(win_w) as i32, MIN_H.min(win_h) as i32);
     let name = st.borrow().path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     window.set_title(Some(&format!("SuperShot — {name}")));
 
@@ -827,6 +1036,24 @@ fn build_window(app: &gtk::Application, st: Rc<RefCell<Editor>>) -> gtk::Window 
     let s = st.clone();
     motion.connect_motion(move |_, x, y| on_motion(&s, x, y));
     drawing.add_controller(motion);
+
+    // Ctrl and the wheel zoom; the wheel alone moves a zoomed picture.
+    let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+    let s = st.clone();
+    scroll.connect_scroll(move |controller, dx, dy| {
+        let ctrl = controller.current_event_state().contains(gdk::ModifierType::CONTROL_MASK);
+        let mut s = s.borrow_mut();
+        if ctrl {
+            let at = s.pointer;
+            s.zoom_by(ZOOM_STEP.powf(-dy), at);
+        } else {
+            s.commit_entry();
+            let pan = (s.pan.0 - dx * 40.0, s.pan.1 - dy * 40.0);
+            s.pan_to(pan);
+        }
+        Propagation::Stop
+    });
+    drawing.add_controller(scroll);
 
     // Drag the finished image out from the toolbar's drag button.
     let drag = gtk::DragSource::new();
@@ -918,6 +1145,11 @@ pub fn run_editor(path: PathBuf, from_card: bool) -> Result<()> {
         entry_pos: (0.0, 0.0),
         editing: None,
         toast: None,
+        zoom: 1.0,
+        pan: (0.0, 0.0),
+        pointer: (0.0, 0.0),
+        hover_corner: None,
+        reading: false,
     }));
 
     let app = gtk::Application::new(Some("dev.supershot.Editor"), gio::ApplicationFlags::NON_UNIQUE);
@@ -939,6 +1171,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn small_pictures_are_enlarged_and_large_ones_fit_the_screen() {
+        let strip = Rect::new(0.0, 0.0, 420.0, 30.0);
+        let (w, h) = window_size((strip.w, strip.h), (1920.0, 1080.0));
+        assert!(fit_scale(w, h, strip) > 2.0);
+        let (w, h) = window_size((3840.0, 2160.0), (1920.0, 1080.0));
+        assert!(w <= 1920.0 * 0.92 && h <= 1080.0 * 0.88);
+        assert!(fit_scale(w, h, Rect::new(0.0, 0.0, 3840.0, 2160.0)) < 1.0);
+    }
+
+    #[test]
+    fn corner_buttons_stay_clear_of_the_toolbar() {
+        for w in [1000.0, 1400.0, 1766.0] {
+            let h = 700.0;
+            let bar = Toolbar::layout(w / 2.0, h - 12.0 - ui::BAR_H, (w, h), Tool::Rect);
+            for (_, r) in corner_rects(w, h) {
+                assert!(r.x >= 0.0 && r.x2() <= w);
+                for p in [(r.x, r.y), (r.x2(), r.y), (r.x, r.y2()), (r.x2(), r.y2())] {
+                    assert!(bar.hit_bar_item(p).is_none() && bar.hit_opt(p).is_none(), "overlap at width {w}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn view_fits_above_the_toolbar() {
         let (w, h) = (1180.0, 760.0);
         for area in [
@@ -946,7 +1202,7 @@ mod tests {
             Rect::new(-80.0, -80.0, 900.0, 700.0),
             Rect::new(100.0, 50.0, 40.0, 20.0),
         ] {
-            let v = view_for(w, h, area);
+            let v = view_for(w, h, area, 1.0, (0.0, 0.0));
             assert!(v.x >= 0.0 && v.y >= 0.0 && v.x + v.w <= w + 0.01);
             assert!(v.y + v.h <= h - 12.0 - ui::BAR_H - ui::TB_GAP - ui::OPT_H + 0.01);
             // The area's corner maps to the view's corner and back.

@@ -6,8 +6,16 @@ use std::process::{Command, Stdio};
 
 /// Copy PNG bytes to the Wayland clipboard as `image/png`.
 pub fn copy_png(png: &[u8]) -> Result<()> {
+    copy("image/png", png)
+}
+
+pub fn copy_text(text: &str) -> Result<()> {
+    copy("text/plain;charset=utf-8", text.as_bytes())
+}
+
+fn copy(mime: &str, data: &[u8]) -> Result<()> {
     let mut child = Command::new("wl-copy")
-        .args(["--type", "image/png"])
+        .args(["--type", mime])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -15,7 +23,7 @@ pub fn copy_png(png: &[u8]) -> Result<()> {
         .context("failed to run wl-copy (install wl-clipboard)")?;
     {
         let mut stdin = child.stdin.take().context("wl-copy stdin unavailable")?;
-        stdin.write_all(png).context("writing PNG to wl-copy")?;
+        stdin.write_all(data).context("writing to wl-copy")?;
     }
     // wl-copy forks a background server that keeps serving the selection; only
     // wait for the short-lived parent. Do not capture pipes (the daemon would

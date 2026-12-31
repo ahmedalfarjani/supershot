@@ -89,6 +89,15 @@ fn run_hypr(args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Ask Hyprland to float and centre the editor, so it opens over the other
+/// windows instead of splitting the screen. The rule is named, so repeating it
+/// replaces it, and it lasts until Hyprland reloads. Nothing is written to the
+/// user's configuration.
+pub fn float_editor() {
+    let rule = r#"hl.window_rule({ name = "supershot-editor", match = { class = "^(dev\\.supershot\\.Editor|supershot)$" }, float = true, center = true, opacity = "1 1" })"#;
+    let _ = run_hypr(&["eval", rule]);
+}
+
 pub fn monitors() -> Result<Vec<Monitor>> {
     let raw = run_hypr(&["monitors", "-j"])?;
     let list: Vec<Monitor> = serde_json::from_str(&raw).context("bad hyprctl monitors output")?;

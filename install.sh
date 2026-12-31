@@ -87,6 +87,11 @@ if ! printf '%s' ":$PATH:" | grep -q ":$BIN_DIR:"; then
     echo
 fi
 
+if ! command -v tesseract >/dev/null 2>&1; then
+    echo "Optional, for Copy text: omarchy-pkg-add tesseract tesseract-data-eng tesseract-data-ara"
+    echo
+fi
+
 cat <<'EOF'
 Try it:
   supershot             drag an area, then use the card (Copy, Save, Annotate, Pin, drag)

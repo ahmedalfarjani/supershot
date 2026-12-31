@@ -5,6 +5,7 @@ mod config;
 mod editor;
 mod hypr;
 mod keys;
+mod ocr;
 mod overlay;
 mod pin;
 mod proc;
