@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 480 480" width="96" height="96">
+ <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+  <rect width="512" height="512" fill="#fff"/>
+  <path d="M392 148 C372 82 248 90 252 166 C256 232 384 214 386 286 C388 344 318 362 268 334" fill="none" stroke="#000" stroke-width="52" stroke-linecap="round"/>
+  <path d="M52 224 C92 190 160 170 210 196 C262 224 262 300 316 362 C350 402 392 428 446 444 C420 476 370 470 330 446 C236 388 176 290 52 224 Z" fill="#000" stroke="#fff" stroke-width="40" paint-order="stroke"/>
+  <path d="M76 278 V432 H252 M140 326 V372 H232" fill="none" stroke="#000" stroke-width="32"/>
+ </mask>
+ <rect x="16" y="16" width="480" height="480" rx="112" fill="#ffffff" mask="url(#m)"/>
+</svg>

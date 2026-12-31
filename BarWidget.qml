@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -52,16 +53,44 @@ BarWidget {
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  WidgetButton {
+  BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "\u{F0100}"
+    iconComponent: logo
     tooltipText: strings.t("tooltip")
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) root.popupOpen = !root.popupOpen
       else if (mouseButton === Qt.MiddleButton) root.capture("full")
       else root.capture("region")
+    }
+  }
+
+  // The SuperShot mark in one colour. The picture only gives the shape, so the
+  // icon takes the bar's colour and follows the theme like its neighbours.
+  Component {
+    id: logo
+
+    Item {
+      Image {
+        id: shape
+        anchors.fill: parent
+        source: Qt.resolvedUrl("assets/bar-icon.png")
+        sourceSize: Qt.size(48, 48)
+        visible: false
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        color: button.foreground
+        layer.enabled: true
+        layer.effect: MultiEffect {
+          maskEnabled: true
+          maskSource: shape
+          maskThresholdMin: 0.5
+          maskSpreadAtMin: 1.0
+        }
+      }
     }
   }
 

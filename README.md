@@ -71,9 +71,9 @@ Drag a pin to move it. `Ctrl+C` copies, `Ctrl+S` saves, `Esc` or `Q` closes.
 omarchy plugin add https://github.com/ahmedalfarjani/supershot.git --enable
 ```
 
-A camera button appears in the top bar. The plugin is only the button, so the first time **right-click it and choose "Install or update the app"**. A terminal opens and builds SuperShot (this needs `rust`: `omarchy-pkg-add rust`).
+The SuperShot icon appears in the top bar. The plugin is only the button, so the first time **right-click it and choose "Install or update the app"**. A terminal opens and builds SuperShot (this needs `rust`: `omarchy-pkg-add rust`).
 
-| On the camera | Does |
+| On the icon | Does |
 | --- | --- |
 | Left click | Capture an area |
 | Middle click | Capture the full screen |
